@@ -34,6 +34,15 @@ Soft shadows are random, so the match is visual, not pixel-exact.
 continued ray at `point + 1e-5 * direction`: from the exact hit point, the far side of a sphere
 is often missed. `python check_shading.py` checks the lighting and shadow numbers.
 
+### What was done in the shading part
+
+- Diffuse and specular colour (Phong), summed over the lights, with each light's specular intensity.
+- Hard shadows when the scene asks for one shadow ray, soft shadows otherwise
+  (`N x N` grid around the light, one random point per cell).
+- `ray_tracer.py` now calls `trace_rays`, and creates the output folder if it is missing.
+- `check_shading.py`: 6 checks with hand-computed values, all passing.
+- `scenes/boxes.txt`: an extra test scene with two boxes and a sphere.
+
 ## How the code is organised
 
 ```
@@ -71,8 +80,9 @@ without telling the others.
 
 4. **Self-intersection is handled by `EPSILON = 1e-6`** in `geometry.py`:
    any `t <= EPSILON` is treated as a miss. So you can shoot a shadow / reflection ray
-   directly from a hit point without offsetting it. If you see speckled shadows, this
-   constant is the first thing to look at.
+   directly from a hit point without offsetting it. The exception is a transparency ray, which
+   continues through the surface: start it at `point + 1e-5 * direction`.
+   If you see speckled shadows, `EPSILON` is the first thing to look at.
 
 5. **Camera handedness.** `right = cross(up, forward)`. This order was chosen so that
    `pool.txt` matches `pool_reference.png` (world +x appears on the **left** of the image).
@@ -97,33 +107,37 @@ t, idx, points, normals = nearest_hit(origins, directions, surfaces)
 Material of each hit: `mat_idx = np.array([s.material_index for s in surfaces])[idx]`
 (mask out `idx == -1` first).
 
-## Suggested next steps (in this order, each gives a picture to look at)
+## Steps
 
-1. **Diffuse only, no shadows.** Per light: `max(N·L, 0) * diffuse * light_color`,
-   sum over lights. Spheres should look like shaded balls.
-2. **Specular.** Add `max(R·V, 0) ** shininess * specular * light_color * light.specular_intensity`
-   with `R = 2 (N·L) N - L`. Highlights appear.
-3. **Hard shadows.** One shadow ray per light, from the hit point toward the light.
-   Occluded if `nearest_hit` returns `t < distance_to_light`.
-   Light contribution is multiplied by `(1 - shadow_intensity)` when occluded.
-4. **Soft shadows** (spec section 7). Grid `N x N` on the plane perpendicular to the
-   light direction, random point per cell, fraction of rays that reach the point.
-   `light_factor = (1 - shadow_intensity) + shadow_intensity * fraction`.
-   This is by far the most expensive step: `N^2` extra rays per light per hit.
-   Build all `N^2` shadow rays as one `(N_rays * N^2, 3)` array and call `nearest_hit` once.
+Steps 1-4 are done, in `shading.py`. Steps 5-8 are what is left.
+
+1. **Diffuse (done, `local_color`).** Per light: `max(N·L, 0) * diffuse * light_color`,
+   summed over the lights.
+2. **Specular (done, `local_color`).** Adds
+   `max(R·V, 0) ** shininess * specular * light_color * light.specular_intensity`
+   with `R = 2 (N·L) N - L`. No highlight where the light is behind the surface.
+3. **Hard shadows (done, `light_factor` and `reaches`).** When the scene asks for one shadow ray,
+   it goes to the light centre. A surface blocks it only if it is closer than the light;
+   a blocked light is multiplied by `(1 - shadow_intensity)`.
+4. **Soft shadows (done, `light_factor`, spec section 7).** `N x N` grid on the plane
+   perpendicular to the light direction, one random point per cell, fraction of rays that get through:
+   `(1 - shadow_intensity) + shadow_intensity * fraction`.
+   This is the slowest step: `N^2` extra rays per light per hit.
 5. **Reflection.** For rays that hit a material with non-zero reflection colour, build
    the reflected ray and recurse on **the subset** of rays (boolean mask), up to
    `scene_settings.max_recursions`. Add `reflection_color * recursive_color`.
-6. **Transparency.** Continue the same ray past the surface (`nearest_hit` with the hit point
-   as origin), recurse, then combine (spec 6.2):
+6. **Transparency.** Continue the same ray past the surface, starting at
+   `point + 1e-5 * direction` (not at the hit point itself), recurse, then combine (spec 6.2):
    `bg * T + (diffuse + specular) * (1 - T) + reflection`.
    Note: light intensity (shadows) applies to diffuse + specular only, not to reflection
    or to what is seen through the surface.
+7. **Original scene.** Write `scenes/original.txt` and render it to `original.png`.
+8. **Submission zip**, see the end of this file.
 
 ## Testing tips
 
-- Keep the debug render handy: colouring by normals (current `main`) or by `idx`
-  immediately shows geometry problems.
+- If the geometry looks wrong, colour the image by normals, `(normals + 1) / 2`, or by `idx`
+  instead of calling `trace_rays` in `main()`: problems show immediately.
 - Write tiny scenes: one sphere + one light, then add a plane, then a cube.
   A scene file is one line per object (see `scenes/pool.txt`, the format is in spec section 9).
 - Compare against `scenes/pool_reference.png` after every step.
@@ -131,5 +145,5 @@ Material of each hit: `mat_idx = np.array([s.material_index for s in surfaces])[
 
 ## Submission
 
-Zip named `HW2_<id1>_<id2>.zip` containing all Python files, `pool.png`,
+Zip named `ex2_<id1>_<id2>.zip` containing all Python files, `pool.png`,
 `original.txt`, `original.png`. Do not include `__pycache__` or debug renders.
