@@ -23,14 +23,16 @@ Soft shadows are random, so the match is visual, not pixel-exact.
 | Camera frame + one ray per pixel | `camera.py` | done, tested |
 | Ray–sphere / plane / cube intersection | `surfaces/*.py` | done, tested |
 | Nearest hit over all surfaces | `geometry.py` | done, tested |
-| Phong shading (diffuse + specular) | `shading.py` (to create) | **TODO** |
-| Hard + soft shadows | `shading.py` | **TODO** |
+| Phong shading (diffuse + specular) | `shading.py` | done, tested |
+| Hard + soft shadows | `shading.py` | done, tested |
 | Reflection + transparency (recursive) | `shading.py` | **TODO** |
 | Original scene (`original.txt` / `original.png`) | `scenes/` | **TODO** |
 | Bonus: transparency in shadow rays, speed | | optional |
 
-Right now `main()` renders a **debug image**: surface normals as colors, background
-color where a ray hits nothing. Replace the block marked `TODO: shade` with the real shading.
+`main()` renders with full lighting and shadows. Reflection and transparency go in
+`trace_rays` in `shading.py`, at the comment marked `STEP 5, 6`. For transparency, start the
+continued ray at `point + 1e-5 * direction`: from the exact hit point, the far side of a sphere
+is often missed. `python check_shading.py` checks the lighting and shadow numbers.
 
 ## How the code is organised
 
@@ -41,6 +43,8 @@ geometry.py          nearest_hit(origins, directions, surfaces), EPSILON
 surfaces/sphere.py   Sphere.intersect, Sphere.normal_at
 surfaces/infinite_plane.py
 surfaces/cube.py     axis-aligned box, slab method
+shading.py           trace_rays -> local_color -> light_factor -> reaches
+check_shading.py     small checks with hand-computed values
 material.py, light.py, scene_settings.py   plain data holders from the skeleton
 ```
 

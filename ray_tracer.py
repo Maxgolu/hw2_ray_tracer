@@ -1,4 +1,5 @@
 import argparse
+import os
 from PIL import Image
 import numpy as np
 
@@ -9,7 +10,7 @@ from scene_settings import SceneSettings
 from surfaces.cube import Cube
 from surfaces.infinite_plane import InfinitePlane
 from surfaces.sphere import Sphere
-from geometry import nearest_hit
+from shading import Scene, trace_rays
 
 
 def parse_scene_file(file_path):
@@ -51,7 +52,10 @@ def parse_scene_file(file_path):
 def save_image(image_array, output_path):
     image = Image.fromarray(np.uint8(image_array))
 
-    # Save the image to a file
+    # Save the image to a file, creating the output folder if needed
+    folder = os.path.dirname(output_path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
     image.save(output_path)
 
 
@@ -74,11 +78,8 @@ def main():
     directions = camera.ray_directions(args.width, args.height).reshape(-1, 3)
     origins = np.broadcast_to(camera.position, directions.shape)
 
-    t, idx, points, normals = nearest_hit(origins, directions, surfaces)
-
-    # TODO: shade. Temporary debug output: normals as colors, background where no hit.
-    bg = np.array(scene_settings.background_color, dtype=float)
-    colors = np.where(idx[:, None] >= 0, (normals + 1) / 2, bg)
+    scene = Scene(scene_settings, materials, surfaces, lights)
+    colors = trace_rays(origins, directions, scene)
     image_array = np.clip(colors, 0, 1).reshape(args.height, args.width, 3) * 255
 
     # Save the output image
